@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Vigía – prototipo</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--tx:#e8eaf0;--mu:#8b93a5;--ac:#4f8cff;--ok:#2ecc71;--bad:#ff4d4f;--warn:#f5a623}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:960px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:6px 0 2px}
+p.sub{color:var(--mu);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+button{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:600;cursor:pointer}
+button.sec{background:#2a2f3a}
+button.big{width:100%;padding:18px;font-size:17px;margin-bottom:10px}
+button:disabled{opacity:.5}
+input,select{background:#0f1115;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:15px;width:100%}
+input[type=range]{padding:0}
+input[type=checkbox]{width:auto}
+label{display:block;color:var(--mu);font-size:13px;margin:10px 0 4px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}
+.hide{display:none!important}
+.vid{position:relative;width:100%;background:#000;border-radius:12px;overflow:hidden}
+.vid video,.vid canvas{position:absolute;inset:0;width:100%;height:100%}
+.vid canvas{touch-action:none;cursor:crosshair}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chip{padding:6px 10px;border-radius:99px;background:#232834;font-size:13px}
+.chip.ok{background:#173d26;color:var(--ok)}.chip.bad{background:#47191a;color:var(--bad)}.chip.warn{background:#4a3410;color:var(--warn)}
+#banner{position:sticky;top:0;z-index:5;background:var(--bad);color:#fff;padding:14px;border-radius:12px;font-weight:700;margin-bottom:12px;animation:p 1s infinite}
+@keyframes p{50%{opacity:.6}}
+.log div{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.log img{width:64px;height:48px;object-fit:cover;border-radius:6px}
+.small{font-size:12px;color:var(--mu)}
+.code{font-size:34px;letter-spacing:6px;font-weight:800;text-align:center;padding:10px;background:#0f1115;border-radius:10px;border:1px dashed var(--line)}
+details summary{cursor:pointer;color:var(--mu);margin:6px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- INICIO -->
+<section id="home">
+  <h1>Vigía <span class="small">prototipo</span></h1>
+  <p class="sub">Un dispositivo vigila (emisor), otro recibe, analiza y te avisa (receptor).</p>
+  <button class="big" id="goEmit">📷 Emitir (este dispositivo es la cámara)</button>
+  <button class="big sec" id="goRecv">🖥️ Recibir (monitor y alertas)</button>
+  <div class="card small">
+    Funciona en iPhone, Android, iPad y laptop con navegador moderno (Safari/Chrome). Necesita HTTPS. El video y audio van directo de un dispositivo a otro (WebRTC); el análisis corre en el receptor.
+    Para vigilar de verdad, deja el emisor conectado a corriente y con la pantalla encendida.
+  </div>
+</section>
+
+<!-- EMISOR -->
+<section id="emit" class="hide">
+  <h1>Emisor</h1>
+  <p class="sub">Escribe el código que muestra el receptor.</p>
+  <div class="card">
+    <label>Código del receptor</label>
+    <input id="codeIn" maxlength="6" autocapitalize="characters" placeholder="ABC123">
+    <div class="row">
+      <div><label>Cámara</label>
+        <select id="facing"><option value="environment">Trasera</option><option value="user">Frontal</option></select></div>
+      <div><label>Calidad</label>
+        <select id="qual"><option value="480">480p (recomendado)</option><option value="720">720p</option><option value="360">360p (poca red)</option></select></div>
+    </div>
+    <div style="margin-top:12px"><button id="startEmit" style="width:100%">Empezar a transmitir</button></div>
+  </div>
+  <div class="vid" style="aspect-ratio:4/3"><video id="preview" autoplay muted playsinline></video></div>
+  <div class="chips"><span class="chip" id="emStatus">Sin iniciar</span></div>
+  <button class="sec" id="stopEmit">Detener</button>
+</section>
+
+<!-- RECEPTOR -->
+<section id="recv" class="hide">
+  <h1>Receptor</h1>
+  <div id="banner" class="hide"></div>
+
+  <div id="codeCard" class="card">
+    <div class="small">Escribe este código en el emisor:</div>
+    <div class="code" id="myCode">······</div>
+  </div>
+
+  <div class="vid" id="vidBox" style="aspect-ratio:4/3">
+    <video id="rv" autoplay muted playsinline></video>
+    <canvas id="ov"></canvas>
+  </div>
+  <div class="small" style="margin-top:6px">Arrastra sobre el video para dibujar la zona de interés.</div>
+
+  <div class="chips">
+    <span class="chip" id="stConn">Esperando emisor…</span>
+    <span class="chip" id="stModels">Cargando IA…</span>
+    <span class="chip" id="stTarget">Objetivo: —</span>
+    <span class="chip" id="stPerson">Persona: —</span>
+    <span class="chip" id="stSound">Sonido: —</span>
+  </div>
+  <div class="row" style="margin-bottom:12px">
+    <button class="sec" id="clearRoi">Borrar zona</button>
+    <button class="sec" id="listen">🔇 Escuchar</button>
+    <button class="sec" id="notif">🔔 Activar avisos</button>
+  </div>
+
+  <div class="card">
+    <b>Qué vigilar en la zona</b>
+    <label>Método</label>
+    <select id="mode">
+      <option value="coco">Objeto conocido (rápido, local, gratis)</option>
+      <option value="gemini">Pregunta libre con Gemini (olla, fuego…)</option>
+    </select>
+    <div id="cocoBox">
+      <label>Objeto</label>
+      <select id="cocoClass">
+        <option value="person">Persona</option><option value="bowl">Tazón / olla (aprox.)</option>
+        <option value="cup">Taza</option><option value="bottle">Botella</option>
+        <option value="cat">Gato</option><option value="dog">Perro</option>
+        <option value="oven">Horno</option><option value="microwave">Microondas</option>
+        <option value="laptop">Laptop</option><option value="cell phone">Celular</option>
+        <option value="backpack">Mochila</option><option value="chair">Silla</option>
+        <option value="bed">Cama</option><option value="couch">Sofá</option>
+      </select>
+    </div>
+    <div id="gemBox" class="hide">
+      <label>Clave API de Gemini (gratis en aistudio.google.com; se guarda solo en este navegador)</label>
+      <input id="gKey" type="password" placeholder="AIza…">
+      <label>Pregunta (sobre la zona recortada)</label>
+      <input id="gQ" value="¿Hay una olla o sartén sobre una hornilla con llama o claramente encendida?">
+      <div class="row">
+        <div><label>Consultar cada (seg)</label><input id="gEvery" type="number" min="10" value="30"></div>
+        <div><label>Modelo</label><input id="gModel" value="gemini-2.5-flash-lite"></div>
+      </div>
+      <div class="small">Solo consulta cuando hay zona dibujada y no se ve ninguna persona, para gastar poco.</div>
+    </div>
+    <label>Regla de alerta</label>
+    <select id="rule">
+      <option value="alone">Objetivo presente y NADIE en cámara</option>
+      <option value="present">Objetivo presente</option>
+      <option value="absent">Objetivo ausente</option>
+    </select>
+    <label>…durante al menos (segundos): <b id="secV">20</b></label>
+    <input id="secs" type="range" min="3" max="600" value="20">
+    <label>Sensibilidad visual: <b id="svV">5</b> <span class="small">(más alta = detecta más, más falsas alarmas)</span></label>
+    <input id="sv" type="range" min="1" max="10" value="5">
+  </div>
+
+  <div class="card">
+    <b>Oídos</b>
+    <label><input type="checkbox" class="sound" data-k="scream" checked> Gritos</label>
+    <label><input type="checkbox" class="sound" data-k="cry" checked> Llanto (bebé)</label>
+    <label><input type="checkbox" class="sound" data-k="groan" checked> Quejidos</label>
+    <label><input type="checkbox" class="sound" data-k="alarm"> Alarma de humo / fuego</label>
+    <label><input type="checkbox" class="sound" data-k="glass"> Vidrio roto</label>
+    <label>Sensibilidad de audio: <b id="saV">5</b></label>
+    <input id="sa" type="range" min="1" max="10" value="5">
+    <div class="small">Los quejidos leves son difíciles; sube la sensibilidad y prueba.</div>
+  </div>
+
+  <div class="card"><b>Eventos</b><div class="log" id="log"><div class="small">Nada todavía.</div></div></div>
+  <button class="sec" id="stopRecv">Salir</button>
+</section>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const show=n=>{['home','emit','recv'].forEach(s=>$(s).classList.toggle('hide',s!==n))};
+const store={get(k,d){try{const v=localStorage.getItem('vigia_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('vigia_'+k,JSON.stringify(v))}catch(e){}}};
+let wakeLock=null;
+async function keepAwake(){try{wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(emitting||recvOn))keepAwake()});
+
+$('goEmit').onclick=()=>{show('emit');$('codeIn').value=store.get('lastCode','')};
+$('goRecv').onclick=()=>{show('recv');startRecv()};
+
+/* ============ EMISOR ============ */
+let emitting=false,ePeer=null,eStream=null,eCall=null,eRetry=null;
+const emSet=(t,c='')=>{$('emStatus').textContent=t;$('emStatus').className='chip '+c};
+$('startEmit').onclick=async()=>{
+  const code=$('codeIn').value.trim().toUpperCase();
+  if(code.length<4){emSet('Escribe el código','warn');return}
+  store.set('lastCode',code);
+  try{
+    const h=+$('qual').value;
+    eStream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:$('facing').value,width:{ideal:h*4/3},height:{ideal:h},frameRate:{ideal:15,max:20}},
+      audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }catch(e){emSet('Sin permiso de cámara/micrófono: '+e.name,'bad');return}
+  $('preview').srcObject=eStream;
+  emitting=true;keepAwake();
+  emSet('Conectando…','warn');
+  ePeer=new Peer();
+  ePeer.on('open',()=>dial(code));
+  ePeer.on('error',e=>{
+    if(!emitting)return;
+    emSet(e.type==='peer-unavailable'?'Receptor no encontrado, reintentando…':'Error: '+e.type,'warn');
+    clearTimeout(eRetry);eRetry=setTimeout(()=>dial(code),3000);
+  });
+  ePeer.on('disconnected',()=>{try{ePeer.reconnect()}catch(e){}});
+};
+function dial(code){
+  if(!emitting||!ePeer||ePeer.destroyed)return;
+  if(eCall)try{eCall.close()}catch(e){}
+  eCall=ePeer.call('vigia-'+code,eStream);
+  eCall.on('stream',()=>{});
+  eCall.on('close',()=>{if(emitting){emSet('Desconectado, reintentando…','warn');clearTimeout(eRetry);eRetry=setTimeout(()=>dial(code),3000)}});
+  // PeerJS no avisa cuando el otro lado contesta sin stream; lo damos por conectado tras un momento
+  const pc=eCall.peerConnection;
+  if(pc)pc.oniceconnectionstatechange=()=>{
+    const s=pc.iceConnectionState;
+    if(s==='connected'||s==='completed')emSet('● Transmitiendo','ok');
+    else if(s==='failed'){emSet('Fallo de red (¿misma red o red restrictiva?)','bad')}
+  };
+}
+function stopEmit(){emitting=false;clearTimeout(eRetry);try{eCall&&eCall.close()}catch(e){};try{ePeer&&ePeer.destroy()}catch(e){};
+  eStream&&eStream.getTracks().forEach(t=>t.stop());eStream=null;$('preview').srcObject=null;emSet('Sin iniciar');try{wakeLock&&wakeLock.release()}catch(e){}}
+$('stopEmit').onclick=()=>{stopEmit();show('home')};
+
+/* ============ RECEPTOR ============ */
+let recvOn=false,rPeer=null,rCall=null,rStream=null,coco=null,yam=null,classNames=[];
+let actx=null,proc=null,asrc=null,audBuf=[],audLen=0;
+let roi=store.get('roi',null);
+let state={targetPresent:null,personAnywhere:false,condSince:null,lastAlert:{},gemLast:0,gemBusy:false,gemResult:null};
+const vid=$('rv'),ov=$('ov'),octx=ov.getContext('2d');
+
+const SOUND_RX={
+  scream:/scream|shout|yell|bellow|whoop/i,
+  cry:/cry|sobbing|whimper|wail|baby/i,
+  groan:/groan|moan|gasp|grunt|whimper/i,
+  alarm:/smoke detector|fire alarm|alarm|siren/i,
+  glass:/glass|shatter|breaking/i};
+const sndLabel={scream:'Grito',cry:'Llanto',groan:'Quejido',alarm:'Alarma',glass:'Vidrio roto'};
+
+function genCode(){const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return s}
+function setChip(id,t,c=''){const e=$(id);e.textContent=t;e.className='chip '+c}
+
+function loadSettings(){
+  for(const id of ['mode','cocoClass','rule','secs','sv','sa','gKey','gQ','gEvery','gModel']){
+    const v=store.get('s_'+id,null);if(v!==null)$(id).value=v;
+    $(id).addEventListener('input',()=>{store.set('s_'+id,$(id).value);syncUI()});
+  }
+  document.querySelectorAll('.sound').forEach(c=>{const v=store.get('snd_'+c.dataset.k,null);if(v!==null)c.checked=v;c.onchange=()=>store.set('snd_'+c.dataset.k,c.checked)});
+  syncUI();
+}
+function syncUI(){
+  $('secV').textContent=$('secs').value;$('svV').textContent=$('sv').value;$('saV').textContent=$('sa').value;
+  $('cocoBox').classList.toggle('hide',$('mode').value!=='coco');
+  $('gemBox').classList.toggle('hide',$('mode').value!=='gemini');
+}
+
+async function startRecv(){
+  if(recvOn)return;recvOn=true;keepAwake();loadSettings();
+  // contexto de audio creado con gesto del usuario
+  actx=new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume();
+  let code=store.get('rcode',null)||genCode();
+  openPeer(code);
+  loadModels();
+  setInterval(visionTick,1000);
+  window.addEventListener('resize',fitOverlay);
+}
+function openPeer(code){
+  rPeer=new Peer('vigia-'+code);
+  rPeer.on('open',()=>{store.set('rcode',code);$('myCode').textContent=code});
+  rPeer.on('error',e=>{if(e.type==='unavailable-id'){store.set('rcode',null);openPeer(genCode())}else setChip('stConn','Error: '+e.type,'bad')});
+  rPeer.on('disconnected',()=>{try{rPeer.reconnect()}catch(e){}});
+  rPeer.on('call',c=>{
+    if(rCall)try{rCall.close()}catch(e){}
+    rCall=c;c.answer();
+    c.on('stream',s=>attach(s));
+    c.on('close',()=>{setChip('stConn','Emisor desconectado','warn');state.condSince=null});
+  });
+}
+function attach(s){
+  rStream=s;vid.srcObject=s;vid.play().catch(()=>{});
+  setChip('stConn','● Emisor conectado','ok');
+  $('codeCard').classList.add('hide');
+  vid.onloadedmetadata=fitOverlay;vid.onresize=fitOverlay;
+  setupAudio(s);
+}
+function fitOverlay(){
+  if(vid.videoWidth)$('vidBox').style.aspectRatio=vid.videoWidth+'/'+vid.videoHeight;
+  const r=$('vidBox').getBoundingClientRect();ov.width=r.width*devicePixelRatio;ov.height=r.height*devicePixelRatio;drawROI();
+}
+async function loadModels(){
+  try{
+    await tf.ready();
+    coco=await cocoSsd.load({base:'lite_mobilenet_v2'});
+    setChip('stModels','IA visión lista','ok');
+  }catch(e){setChip('stModels','Error cargando visión','bad')}
+  try{
+    const csv=await (await fetch('https://raw.githubusercontent.com/tensorflow/models/master/research/audioset/yamnet/yamnet_class_map.csv')).text();
+    classNames=csv.trim().split('\n').slice(1).map(l=>{const m=l.match(/^\d+,[^,]*,(.*)$/);return m?m[1].replace(/^"|"$/g,''):''});
+    yam=await tf.loadGraphModel('https://tfhub.dev/google/tfjs-model/yamnet/tfjs/1',{fromTFHub:true});
+    setChip('stModels','IA visión + audio lista','ok');
+  }catch(e){setChip('stModels','Visión lista · audio no disponible','warn')}
+}
+
+/* --- zona de interés --- */
+let drag=null;
+function pos(e){const r=ov.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))}}
+ov.onpointerdown=e=>{ov.setPointerCapture(e.pointerId);drag={a:pos(e)};roi=null;drawROI()};
+ov.onpointermove=e=>{if(!drag)return;const b=pos(e),a=drag.a;roi={x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};drawROI()};
+ov.onpointerup=()=>{drag=null;if(roi&&(roi.w<.03||roi.h<.03))roi=null;store.set('roi',roi);state.condSince=null;state.gemResult=null;drawROI()};
+$('clearRoi').onclick=()=>{roi=null;store.set('roi',null);drawROI()};
+function drawROI(){
+  octx.clearRect(0,0,ov.width,ov.height);
+  if(!roi)return;
+  const x=roi.x*ov.width,y=roi.y*ov.height,w=roi.w*ov.width,h=roi.h*ov.height;
+  octx.fillStyle='rgba(0,0,0,.35)';octx.fillRect(0,0,ov.width,ov.height);octx.clearRect(x,y,w,h);
+  octx.strokeStyle=state.targetPresent?'#2ecc71':'#4f8cff';octx.lineWidth=3*devicePixelRatio;octx.strokeRect(x,y,w,h);
+}
+
+/* --- visión --- */
+const inROI=(b)=>{ if(!roi)return true; const vw=vid.videoWidth,vh=vid.videoHeight;
+  const cx=(b[0]+b[2]/2)/vw,cy=(b[1]+b[3]/2)/vh;return cx>=roi.x&&cx<=roi.x+roi.w&&cy>=roi.y&&cy<=roi.y+roi.h};
+async function visionTick(){
+  if(!coco||!rStream||!vid.videoWidth||vid.paused&&vid.readyState<2)return;
+  const thr=0.9-0.07*(+$('sv').value);          // sens 5 -> 0.55
+  let preds=[];
+  try{preds=await coco.detect(vid,20,Math.max(0.15,thr-0.15))}catch(e){return}
+  const persons=preds.filter(p=>p.class==='person'&&p.score>=thr);
+  state.personAnywhere=persons.length>0;
+  setChip('stPerson',state.personAnywhere?'Persona: sí':'Persona: no',state.personAnywhere?'ok':'');
+
+  const mode=$('mode').value;
+  if(mode==='coco'){
+    const cls=$('cocoClass').value;
+    state.targetPresent=preds.some(p=>p.class===cls&&p.score>=thr&&inROI(p.bbox));
+  }else{
+    maybeGemini();
+    state.targetPresent=state.gemResult;
+  }
+  const tp=state.targetPresent;
+  setChip('stTarget','Objetivo: '+(tp===null||tp===undefined?'—':tp?'PRESENTE':'ausente'),tp?'ok':'');
+  drawROI();
+  evalRule();
+}
+async function maybeGemini(){
+  const key=$('gKey').value.trim();
+  if(!key||!roi||state.gemBusy)return;
+  if(state.personAnywhere&&$('rule').value==='alone')return;       // ahorrar consultas
+  if(Date.now()-state.gemLast<(+$('gEvery').value||30)*1000)return;
+  state.gemBusy=true;state.gemLast=Date.now();
+  try{
+    const vw=vid.videoWidth,vh=vid.videoHeight,sx=roi.x*vw,sy=roi.y*vh,sw=roi.w*vw,sh=roi.h*vh;
+    const sc=Math.min(1,512/Math.max(sw,sh));const c=document.createElement('canvas');c.width=sw*sc;c.height=sh*sc;
+    c.getContext('2d').drawImage(vid,sx,sy,sw,sh,0,0,c.width,c.height);
+    const b64=c.toDataURL('image/jpeg',.7).split(',')[1];
+    const body={contents:[{parts:[{text:$('gQ').value+' Responde solo JSON: {"presente": true o false}'},{inline_data:{mime_type:'image/jpeg',data:b64}}]}],generationConfig:{responseMimeType:'application/json',temperature:0}};
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent($('gModel').value)}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json();
+    if(j.error)throw new Error(j.error.message);
+    const t=j.candidates[0].content.parts[0].text;
+    state.gemResult=!!JSON.parse(t).presente;
+  }catch(e){setChip('stTarget','Gemini: '+String(e.message||e).slice(0,40),'bad')}
+  state.gemBusy=false;
+}
+function evalRule(){
+  const tp=state.targetPresent;if(tp===null||tp===undefined){state.condSince=null;return}
+  const rule=$('rule').value;
+  const cond=rule==='alone'?(tp&&!state.personAnywhere):rule==='present'?tp:!tp;
+  if(!cond){state.condSince=null;return}
+  if(!state.condSince)state.condSince=Date.now();
+  const need=(+$('secs').value)*1000;
+  if(Date.now()-state.condSince>=need){
+    const msg={alone:'Objetivo presente y nadie en cámara',present:'Objetivo presente en la zona',absent:'Objetivo ausente de la zona'}[rule];
+    fire('vision',msg+' ('+$('secs').value+' s)');
+  }
+}
+
+/* --- audio --- */
+function setupAudio(s){
+  if(!yam||!s.getAudioTracks().length)return;
+  try{
+    if(asrc)asrc.disconnect();if(proc)proc.disconnect();
+    asrc=actx.createMediaStreamSource(s);
+    proc=actx.createScriptProcessor(4096,1,1);
+    const mute=actx.createGain();mute.gain.value=0;
+    asrc.connect(proc);proc.connect(mute);mute.connect(actx.destination);
+    audBuf=[];audLen=0;let busy=false;
+    proc.onaudioprocess=async e=>{
+      const d=new Float32Array(e.inputBuffer.getChannelData(0));audBuf.push(d);audLen+=d.length;
+      const need=Math.ceil(actx.sampleRate*0.975);
+      if(audLen<need||busy)return;
+      const all=new Float32Array(audLen);let o=0;for(const b of audBuf){all.set(b,o);o+=b.length}
+      audBuf=[];audLen=0;busy=true;
+      try{await classify(resample(all.subarray(0,need),actx.sampleRate))}catch(e){}
+      busy=false;
+    };
+  }catch(e){setChip('stSound','Audio: error','bad')}
+}
+function resample(x,sr){
+  if(sr===16000&&x.length===15600)return x;
+  const out=new Float32Array(15600),r=x.length/15600;
+  for(let i=0;i<15600;i++){const p=i*r,i0=Math.floor(p),i1=Math.min(x.length-1,i0+1),f=p-i0;out[i]=x[i0]*(1-f)+x[i1]*f}
+  return out;
+}
+async function classify(wave){
+  let sum=0;for(let i=0;i<wave.length;i++)sum+=wave[i]*wave[i];
+  const rms=Math.sqrt(sum/wave.length);
+  if(rms<0.005){setChip('stSound','Sonido: silencio');return}
+  const out=tf.tidy(()=>yam.predict(tf.tensor(wave)));
+  const scoresT=Array.isArray(out)?out[0]:out;
+  const sc=await scoresT.array();
+  (Array.isArray(out)?out:[out]).forEach(t=>t.dispose());
+  const n=classNames.length||521,mx=new Float32Array(n);
+  for(const row of sc)for(let i=0;i<n;i++)if(row[i]>mx[i])mx[i]=row[i];
+  let top=0;for(let i=1;i<n;i++)if(mx[i]>mx[top])top=i;
+  setChip('stSound','Sonido: '+(classNames[top]||top)+' '+mx[top].toFixed(2));
+  const thr=0.5-0.04*(+$('sa').value);           // sens 5 -> 0.30
+  document.querySelectorAll('.sound').forEach(c=>{
+    if(!c.checked)return;const rx=SOUND_RX[c.dataset.k];
+    for(let i=0;i<n;i++)if(mx[i]>=thr&&rx.test(classNames[i]||'')){fire('audio-'+c.dataset.k,'🔊 '+sndLabel[c.dataset.k]+' ('+classNames[i]+' '+mx[i].toFixed(2)+')');return}
+  });
+}
+$('listen').onclick=()=>{vid.muted=!vid.muted;$('listen').textContent=vid.muted?'🔇 Escuchar':'🔊 Silenciar';actx&&actx.resume();vid.play().catch(()=>{})};
+
+/* --- alertas --- */
+function beep(){try{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(.3,actx.currentTime);o.start();o.stop(actx.currentTime+.6)}catch(e){}}
+function snap(){try{const c=document.createElement('canvas');c.width=160;c.height=120;c.getContext('2d').drawImage(vid,0,0,160,120);return c.toDataURL('image/jpeg',.6)}catch(e){return''}}
+function fire(type,msg){
+  const now=Date.now();if(now-(state.lastAlert[type]||0)<30000)return;state.lastAlert[type]=now;
+  const b=$('banner');b.textContent='⚠️ '+msg;b.classList.remove('hide');b.onclick=()=>b.classList.add('hide');
+  beep();navigator.vibrate&&navigator.vibrate([300,150,300]);
+  try{if(Notification.permission==='granted')new Notification('Vigía',{body:msg})}catch(e){}
+  const l=$('log');if(l.querySelector('.small'))l.innerHTML='';
+  const d=document.createElement('div');d.innerHTML=(snap()?`<img src="${snap()}">`:'')+`<div><b>${new Date().toLocaleTimeString()}</b><br>${msg}</div>`;l.prepend(d);
+}
+$('notif').onclick=async()=>{try{const p=await Notification.requestPermission();$('notif').textContent=p==='granted'?'🔔 Avisos activos':'🔕 Avisos bloqueados'}catch(e){$('notif').textContent='🔕 No disponible'}};
+$('stopRecv').onclick=()=>location.reload();
+</script>
+</body>
+</html>
